@@ -1,0 +1,52 @@
+{
+  "readiness_verified": false,
+  "apply_enabled": false,
+  "schedule_enabled": false,
+  "emails_enabled": false,
+  "manual_mode": "preview",
+  "recovery_batch_key": "",
+  "memory_table_id": "",
+  "n8n_base_url": "http://localhost:5678",
+  "name_review_workflow_id": "__N8N_NAME_REVIEW_WORKFLOW_ID__",
+  "error_workflow_id": "__N8N_ERROR_WORKFLOW_ID__",
+  "notification_workflow_id": "__N8N_NOTIFICATION_WORKFLOW_ID__",
+  "google_credential": {
+    "id": "__GOOGLE_READ_ONLY_CREDENTIAL_ID__",
+    "name": "Lua Hoa Google read only"
+  },
+  "google_credential_type": "oAuth2Api",
+  "postgres_credential": {
+    "id": "__NEON_DEV_SYNC_CREDENTIAL_ID__",
+    "name": "Demo postgres"
+  },
+  "gmail_credential": {
+    "id": "__LUAHOA_GMAIL_CREDENTIAL_ID__",
+    "name": "Lua Hoa Gmail approvals"
+  },
+  "n8n_api_credential": {
+    "id": "__N8N_EXECUTION_READ_CREDENTIAL_ID__",
+    "name": "n8n execution lookup"
+  },
+  "notification_email": "reviewer@example.test",
+  "mapping": {
+    "version": "pc-vh1-v3",
+    "employee_aliases": {},
+    "pc_owner_column_index": 11,
+    "sources": [
+      {
+        "source_id": "a1100000-0000-4000-8000-000000000001",
+        "spreadsheet_id": "DEMO_PHOCAP_SPREADSHEET_ID",
+        "program_code": "PHO_CAP",
+        "layout_version": "pho-cap-customer-code-v1"
+      },
+      {
+        "source_id": "a1100000-0000-4000-8000-000000000002",
+        "spreadsheet_id": "DEMO_VH1_SPREADSHEET_ID",
+        "program_code": "VH1",
+        "layout_version": "master-1000-customer-code-v1"
+      }
+    ],
+    "customer_identity_policy": "code_only",
+    "pc_two_session_registration": true
+  }
+}

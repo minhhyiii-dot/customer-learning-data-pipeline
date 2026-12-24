@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#243447;margin:18px}h1{font-size:20px;margin:0 0 10px}p{line-height:1.5;margin:8px 0}.sub{font-size:12px;color:#586b7a}button,select,input{font:inherit}button{padding:9px 14px;background:#216e3b;color:white;border:0;border-radius:5px;cursor:pointer}button.secondary{background:#e8eef0;color:#243447}button:disabled{opacity:.5;cursor:default}select{padding:5px;max-width:330px}input[type=search]{padding:7px;width:230px}.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}.scroll{height:415px;overflow:auto;border:1px solid #d8e1e5}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #dde4e7;vertical-align:top}th{background:#edf4f0;position:sticky;top:0;z-index:1}td small{display:block;color:#586b7a;margin-top:4px;overflow-wrap:anywhere}.review{color:#91520b}.done{color:#216e3b}#status{white-space:pre-wrap;padding:8px 0;min-height:32px}code{overflow-wrap:anywhere;font-size:11px}.footer{display:flex;gap:8px;align-items:center;margin-top:12px}#timing{margin-left:auto;font-size:12px;color:#586b7a}details{margin-top:5px}summary{cursor:pointer}
+html{height:100%}[hidden]{display:none!important}body{height:calc(100vh - 36px);display:flex;flex-direction:column;overflow:hidden}.scroll{height:auto;flex:1;min-height:140px}h1,.toolbar,.footer,#status,p{flex-shrink:0}table{table-layout:fixed}th:first-child{width:36px}th:nth-child(2){width:55px}th:nth-child(3){width:30%}th:nth-child(4){width:23%}td{overflow-wrap:anywhere}td select{max-width:100%;width:100%}
+</style></head><body>
+<h1 id="title">Đang mở danh sách…</h1>
+<p class="sub" id="scope">Vùng chọn gồm tất cả các hàng trong phạm vi, kể cả hàng ẩn. Không tự gộp khách theo liên hệ.</p>
+<div class="toolbar" id="transfer" hidden></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Tìm tên, mã hoặc số dòng" aria-label="Tìm trong danh sách"><select id="filter" aria-label="Lọc trạng thái"><option value="all">Tất cả các dòng</option><option value="review">Cần đối soát</option><option value="ready">Sẵn sàng ghi</option><option value="done">Đã ghi / đã có</option></select><span id="counts"></span></div>
+<div class="scroll"><table><thead><tr><th><input id="all" type="checkbox" aria-label="Chọn/bỏ các dòng có thể xử lý"></th><th>Dòng</th><th>Hồ sơ</th><th>Kết quả</th><th>Lựa chọn</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="status" role="status" aria-live="polite">Đang kiểm tra danh sách…</div>
+<p class="sub">Mã lượt chạy: <code id="batch"></code></p>
+<div class="footer"><button id="apply" disabled>Áp dụng các dòng đã xác nhận</button><button id="recover" class="secondary" hidden>Kiểm tra / phục hồi lượt chạy</button><button class="secondary" id="close">Đóng</button><span id="timing"></span></div>
+<script>
+const selection=/*LH_DATA*/;
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const labels={READY:'Sẵn sàng',RECOVERABLE:'Có mã đã giữ — chờ khôi phục',NAME_HINT:'Chỉ trùng tên — tham khảo',REVIEW:'Cần đối soát',EXISTING:'Đã có mã',EXISTS:'Đã có ở khóa này',EMPTY:'Chưa có hồ sơ',NO_CODE:'Chưa có mã nguồn',DUPLICATE:'Trùng mã trong cùng tab',PENDING:'Có thao tác đang dở',STALE:'Hồ sơ đã thay đổi',CONFLICT:'Cần đối soát',MISSING:'Dòng đã ghi bị xóa/thay đổi',VERIFY:'Cần xác minh kết quả ghi',DEFERRED:'Đang chờ',DONE:'Đã ghi'};
+let data=null,busy=true,prepareMs=0,commitMs=0,failed=false;
+const initial=performance.now();$('batch').textContent=selection.batchId;
+function call(name,args,success){const start=performance.now();google.script.run.withSuccessHandler(x=>success(x,performance.now()-start)).withFailureHandler(e=>{busy=false;failed=true;$('status').textContent=e.message+'\nGiữ mã lượt chạy để kiểm tra kết quả trước khi thử lại.';$('recover').hidden=false;controls();})[name](...args);}
+function eligible(r){return !['DONE','EXISTING','EXISTS','EMPTY','DUPLICATE','NO_CODE','PENDING','MISSING','STALE','CONFLICT','VERIFY'].includes(r.state);}
+function controls(){$('apply').disabled=busy||!data||failed||!data.items.some(r=>eligible(r)&&r.selected&&r.choice!=='SKIP');$('close').disabled=busy;$('recover').disabled=busy;$('all').disabled=busy;document.querySelectorAll('.pick,.choice,#target,#ownerMode,#owner').forEach(x=>x.disabled=busy||x.dataset.lock==='true');}
+function render(){
+ const query=$('search').value.toLocaleLowerCase('vi'),filter=$('filter').value;
+ const visible=data.items.filter(r=>{
+   if(query&&!([r.row,r.name,r.phone,r.email,r.code].join(' ').toLocaleLowerCase('vi').includes(query)))return false;
+   if(filter==='review')return ['REVIEW','RECOVERABLE','DEFERRED','DUPLICATE','PENDING','STALE','CONFLICT','MISSING','VERIFY'].includes(r.state)||r.choice==='SKIP'&&eligible(r);
+   if(filter==='ready')return eligible(r)&&r.choice!=='SKIP';if(filter==='done')return ['DONE','EXISTS','EXISTING'].includes(r.state);return true;
+ });
+ $('rows').innerHTML=visible.map(r=>{
+   const can=eligible(r),state=labels[r.state]||r.state,why=c=>[c.phoneMatch?'trùng SĐT':'',c.emailMatch?'trùng email':'',c.nameMatch?'trùng tên':''].filter(Boolean).join(', ');
+   const options=r.recoveryCode?[['SKIP','Để chờ / bỏ qua'],['RESTORE','Khôi phục mã '+r.recoveryCode+' đã giữ']]:[['SKIP','Để chờ / bỏ qua'],['NEW','Xác nhận khách mới']].concat((r.candidates||[]).map(c=>[c.key,(c.code||'Dùng dòng '+String(c.itemId).split(':').pop())+' — '+c.name+(c.unavailable?' (đang giữ chỗ)':'')]));
+   let choose=data.batch.kind==='new_batch'&&can?'<select class="choice" data-id="'+esc(r.id)+'" aria-label="Lựa chọn dòng '+r.row+'">'+options.map(([k,v])=>'<option value="'+esc(k)+'" '+(r.choice===k?'selected ':'')+((r.candidates||[]).some(c=>c.key===k&&c.unavailable)?'disabled ':'')+'>'+esc(v)+'</option>').join('')+'</select>':esc(r.code||'—');
+   const candidates=(r.candidates||[]).map(c=>'<p><b>'+esc(c.code||'Dòng '+String(c.itemId).split(':').pop())+' — '+esc(c.name)+'</b><br>'+esc(c.phone)+' · '+esc(c.email)+'<br><small>'+esc(why(c))+' · '+esc(c.locations.join('; '))+'</small></p>').join('');
+   if(candidates)choose+='<details><summary>'+r.candidates.length+' hồ sơ liên quan</summary>'+candidates+'</details>';
+   return '<tr><td><input class="pick" type="checkbox" data-id="'+esc(r.id)+'" '+(r.selected?'checked ':'')+(!can?'disabled data-lock="true" ':'')+'aria-label="Chọn dòng '+r.row+'"></td><td>'+r.row+'</td><td><b>'+esc(r.name||'(Chưa có tên)')+'</b><small>'+esc(r.phone)+' · '+esc(r.email)+'</small><small>'+esc(r.code||'')+(r.owner?' · '+esc(r.owner):'')+'</small></td><td class="'+(r.state==='DONE'?'done':'review')+'">'+esc(state)+'<small>'+esc(r.message)+'</small></td><td>'+choose+'</td></tr>';
+ }).join('');
+ const checkable=data.items.filter(eligible),checked=checkable.filter(r=>r.selected).length;$('all').checked=checkable.length>0&&checked===checkable.length;$('all').indeterminate=checked>0&&checked<checkable.length;
+ $('counts').textContent=data.items.length+' dòng · '+data.items.filter(r=>r.state==='DONE').length+' đã ghi · '+data.items.filter(r=>eligible(r)&&r.selected&&r.choice!=='SKIP').length+' được chọn để xử lý';
+ $('timing').textContent='Kiểm tra '+(prepareMs/1000).toFixed(1)+'s'+(commitMs?' · Ghi '+(commitMs/1000).toFixed(1)+'s · Tổng '+((prepareMs+commitMs)/1000).toFixed(1)+'s':'');controls();
+}
+function init(x,ms){data=x;prepareMs=ms;busy=false;$('title').textContent=x.batch.sheet;
+ const rows=x.batch.rows||x.items.map(r=>r.row),runs=[];
+ rows.forEach(row=>{const last=runs[runs.length-1];if(last&&last[1]+1===row)last[1]=row;else runs.push([row,row]);});
+ const labels=runs.map(([a,b])=>a===b?String(a):a+'–'+b);
+ $('scope').textContent='Phạm vi: '+x.batch.sheet+' · '+rows.length+' dòng đã chọn: '+labels.slice(0,8).join(', ')+(labels.length>8?', …':'')+'. Gồm cả hàng ẩn; các dòng chờ không chặn dòng đã rõ.';
+ $('scope').title='Các dòng đã chọn: '+labels.join(', ');
+ if(x.batch.kind==='transfer_batch'){$('transfer').hidden=false;$('transfer').innerHTML='<label>Khóa đích <select id="target">'+(x.targets||[]).map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join('')+'</select></label><label>Người quản lý <select id="ownerMode"><option value="source">Giữ theo từng khách</option><option value="override">Dùng chung người quản lý</option></select></label><select id="owner" aria-label="Người quản lý chung"><option value="">Để trống</option>'+(x.owners||[]).map(o=>'<option>'+esc(o)+'</option>').join('')+'</select>';}
+ $('status').textContent=x.items.some(r=>r.state==='RECOVERABLE')?'Có ô mã đã bị xóa/hoàn tác nhưng sổ mã vẫn giữ mã cũ. Áp dụng để khôi phục các dòng đã chọn; không cấp mã khác.':'Đã kiểm tra. Xem các trường hợp cần đối soát rồi áp dụng những dòng đã xác nhận.';render();}
+ $('rows').addEventListener('change',e=>{const id=e.target.dataset.id,r=data.items.find(r=>r.id===id);if(!r)return;if(e.target.classList.contains('pick'))r.selected=e.target.checked;if(e.target.classList.contains('choice'))r.choice=e.target.value;render();});
+ $('all').addEventListener('change',e=>{data.items.forEach(r=>{if(eligible(r))r.selected=e.target.checked;});render();});$('search').addEventListener('input',()=>data&&render());$('filter').addEventListener('change',()=>data&&render());$('close').onclick=()=>google.script.host.close();
+ $('apply').onclick=()=>{busy=true;controls();$('status').textContent='Đang giữ chỗ và ghi các dòng đã xác nhận… Đóng bằng dấu X không hủy lượt ghi. Nếu ô mã bị hoàn tác, chọn lại dòng và mở menu để khôi phục mã cũ.';const decisions=data.items.filter(r=>eligible(r)&&r.selected&&r.choice!=='SKIP').map(r=>({id:r.id,choice:r.choice}));const options=data.batch.kind==='transfer_batch'?{targetId:Number($('target').value),ownerMode:$('ownerMode').value,owner:$('owner').value}:{};call('LH_commitBatch',[data.batch.id,decisions,options],(x,ms)=>{data=x;commitMs+=ms;busy=false;$('status').textContent=x.message;$('recover').hidden=false;render();});};
+ $('recover').onclick=()=>{busy=true;controls();$('status').textContent='Đang kiểm tra và phục hồi theo nhật ký…';call('LH_recoverBatch',[selection.batchId],(x,ms)=>{if(!data)init(x,0);else data=x;commitMs+=ms;busy=false;failed=false;$('status').textContent=x.message;render();});};
+ if(selection.kind==='recover'){call('LH_getBatch',[selection.batchId],(x,ms)=>{init(x,ms);$('recover').hidden=false;$('apply').disabled=true;});}else call('LH_prepareBatch',[selection],(x)=>init(x,performance.now()-initial));
+</script></body></html>

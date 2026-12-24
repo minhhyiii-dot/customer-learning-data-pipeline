@@ -1,0 +1,126 @@
+{
+  "release": "v1.0.0",
+  "baseline": "paired PHO_CAP + VH1 / migration 009",
+  "dataPolicy": "synthetic fixtures only",
+  "modules": [
+    {
+      "file": "src/sync/runtime-code.mjs",
+      "origin": "captured-v009-code-node",
+      "normalizedBundledSha256": "aa17ec10bf6ef2b380ad32176c388fbdfe958461946768e1da6fe666c0e904b6"
+    },
+    {
+      "file": "src/sync/adapter.mjs",
+      "origin": "captured-v009-code-node",
+      "normalizedBundledSha256": "dc5bc0bc42013637105f75c2e9797614f2d1e53026934bb0437fea3c188541fe"
+    },
+    {
+      "file": "src/sync/contact-identity.mjs",
+      "origin": "captured-v009-code-node",
+      "normalizedBundledSha256": "5ab8f234345319442a12fb158a45a13d8deb1d3b5aeda6766d45442d63580127"
+    }
+  ],
+  "migrations": [
+    {
+      "version": "001_init",
+      "sourceSha256": "4b73d9c1bc7662df4130c2e680c4feb3aa5412af6ef9a197e64540802b406be9",
+      "publishedSha256": "4b73d9c1bc7662df4130c2e680c4feb3aa5412af6ef9a197e64540802b406be9"
+    },
+    {
+      "version": "002_sync",
+      "sourceSha256": "305d26e5a793971b1855460a866d12a51e5d2fe08292f7bfb05b4985024aaf63",
+      "publishedSha256": "305d26e5a793971b1855460a866d12a51e5d2fe08292f7bfb05b4985024aaf63"
+    },
+    {
+      "version": "003_sync_apply_scope_fix",
+      "sourceSha256": "11ff4d1afddcc4237874fa30211ecf7d6fdb0407bb0daedbe6ee900a823d4e4c",
+      "publishedSha256": "11ff4d1afddcc4237874fa30211ecf7d6fdb0407bb0daedbe6ee900a823d4e4c"
+    },
+    {
+      "version": "004_pc_cohort_resolution",
+      "sourceSha256": "e446d7095b720d6cb5785d81b550dd185cd21e408136e2218675a44dd02676e5",
+      "publishedSha256": "e446d7095b720d6cb5785d81b550dd185cd21e408136e2218675a44dd02676e5"
+    },
+    {
+      "version": "005_pc_owner_column",
+      "sourceSha256": "64365ec6f2ffcc2525cc042402b7012a2c24960f8823b0bfd0ed4206f3cc95ee",
+      "publishedSha256": "64365ec6f2ffcc2525cc042402b7012a2c24960f8823b0bfd0ed4206f3cc95ee"
+    },
+    {
+      "version": "006_contact_identity_guard",
+      "sourceSha256": "9f98d5d3d6e8908ec14596d4d5cee9d5ec5d8d6584aaa7a45cec217ce2f81b02",
+      "publishedSha256": "9f98d5d3d6e8908ec14596d4d5cee9d5ec5d8d6584aaa7a45cec217ce2f81b02"
+    },
+    {
+      "version": "007_contact_whitespace",
+      "sourceSha256": "952ddbefe004f54409daa4deca5bd871e4f941b65e55bd370b81fef8b3f339c3",
+      "publishedSha256": "952ddbefe004f54409daa4deca5bd871e4f941b65e55bd370b81fef8b3f339c3"
+    },
+    {
+      "version": "008_customer_code_identity",
+      "sourceSha256": "864183e93dc5629c2b14a858e087e2f951fe456aeb8dfbfb89422b655c86da1b",
+      "publishedSha256": "7fbc8f89962e81ab5209248fb9f3395d73019eba6b222a1b0719d7d1690aafda"
+    },
+    {
+      "version": "009_pc_two_session_registration",
+      "sourceSha256": "5a403ba37cf385b2ece679823917a4248ac8ecf191966c92bde9ccba1c1b3c79",
+      "publishedSha256": "5a403ba37cf385b2ece679823917a4248ac8ecf191966c92bde9ccba1c1b3c79"
+    }
+  ],
+  "workflows": [
+    {
+      "kind": "main",
+      "file": "n8n/workflows/main.json",
+      "capturedNodeCount": 104,
+      "sourceUpdatedAt": "2026-11-09T12:53:24.610Z",
+      "originalDefinitionSha256": "364c393d5d743f23a5d427df8cbe6dfcd925ff97e00a4a645aa9c4e86c963420",
+      "publishedSha256": "4dd40e1a12685e7f43595990479303ccd9e500ccb755108cb3cce1182aff4509",
+      "active": false
+    },
+    {
+      "kind": "preview",
+      "file": "n8n/workflows/preview.json",
+      "capturedNodeCount": 99,
+      "sourceUpdatedAt": "2026-10-21T06:25:03.068Z",
+      "originalDefinitionSha256": "6b198311ad6ea0b1ec4988a9bf27d49dec8293aa81636239ffd9680ae040c79b",
+      "publishedSha256": "c380e2a2b3902d1ddeef0789e881112ddf8f19de6c4fb20534612c9cc4e0180f",
+      "active": false
+    },
+    {
+      "kind": "nameReview",
+      "file": "n8n/workflows/name-review.json",
+      "capturedNodeCount": 26,
+      "sourceUpdatedAt": "2026-11-09T07:15:41.915Z",
+      "originalDefinitionSha256": "2f76da4f558e5dde73f701dfff1d013ec5f81aee4c2783081410a4a8dac0b64f",
+      "publishedSha256": "925639ba30c52e6489e0538276f123b5fe2553da4f05e5704bf771d8519f1ebe",
+      "active": false
+    },
+    {
+      "kind": "notification",
+      "file": "n8n/workflows/notification.json",
+      "capturedNodeCount": 16,
+      "sourceUpdatedAt": "2026-10-21T15:52:49.653Z",
+      "originalDefinitionSha256": "2dc0e9436e182cf569dee1b514aae53d5509ed866a3d8491a0c9dea38bd97760",
+      "publishedSha256": "287395ebc473564d8d612cee0c38de1b300bf83611a372e2f74d08c5e123f0d6",
+      "active": false
+    },
+    {
+      "kind": "error",
+      "file": "n8n/workflows/unexpected-error.json",
+      "capturedNodeCount": 7,
+      "sourceUpdatedAt": "2026-10-13T19:59:50.912Z",
+      "originalDefinitionSha256": "17b25aa9bb8cca3aa97082fcf8a61caa6e97764746efd45cbbc6b3ceb7095aed",
+      "publishedSha256": "69986f69d628f02cf5e39de897343efe3c49b1bb42a9b99db1507138b7816d56",
+      "active": false
+    }
+  ],
+  "appsScript": {
+    "sourceCommit": "0b78c7f",
+    "deployedReadbackDiff": "Only the default myFunction editor stub; source build otherwise matches after newline normalization"
+  },
+  "adaptations": [
+    "Loopback-only database runner",
+    "Demo registry and credential placeholders",
+    "All schedules/apply/mail disabled in exports",
+    "Packaging paths; no later PC-only or dashboard schema"
+  ]
+}

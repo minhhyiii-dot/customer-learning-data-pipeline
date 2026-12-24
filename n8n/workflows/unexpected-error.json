@@ -1,0 +1,225 @@
+{
+  "name": "Lua Hoa • Lỗi unexpected (lean)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "4a0b32d948dca91edf8bd032f1c883e6",
+      "name": "Unexpected automatic execution error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "eae3c61d53efbc8ae780eed8a394bb22",
+      "name": "Read failed execution batch identity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        190,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"http://localhost:5678\" + '/api/v1/executions/' + encodeURIComponent($json.execution?.id??'') + '?includeData=true' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__HTTPHEADERAUTH_CREDENTIAL_ID__",
+          "name": "Demo httpHeaderAuth"
+        }
+      }
+    },
+    {
+      "id": "e1fab916aa8906abf3e2f81c3e10dfa3",
+      "name": "Unexpected error context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "/** Pure workflow helpers. This module is bundled into n8n Code nodes; no imports/secrets. */\nconst MEMORY_COLUMNS = [\n  'entry_key', 'entry_kind', 'customer_code', 'state', 'helper_execution_id', 'context_json',\n];\n\nfunction newRequestId() {\n  // A request identifier, never an authentication token. No external module is needed in Code.\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {\n    const n = Math.floor(Math.random() * 16);\n    return (c === 'x' ? n : ((n & 3) | 8)).toString(16);\n  });\n}\n\nfunction unwrapResponse(value) {\n  if (value?.body !== undefined) return value.body;\n  return value ?? {};\n}\n\nfunction safeIssue(code, detail, severity = 'blocking') {\n  const message = String(detail?.message ?? detail?.error?.message ?? detail ?? code)\n    .replace(/(Bearer\\s+)[^\\s]+/gi, '$1[redacted]')\n    .replace(/(postgres(?:ql)?:\\/\\/)[^\\s]+/gi, '$1[redacted]')\n    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[redacted]')\n    .slice(0, 1500);\n  return { code, severity, message };\n}\n\nfunction responseIssues(value, code) {\n  if (value?.error) return [safeIssue(code, value.error)];\n  if (Number(value?.statusCode) >= 400) return [safeIssue(code, `HTTP ${value.statusCode}`)];\n  const body = unwrapResponse(value);\n  if (body?.error) return [safeIssue(code, body.error)];\n  return [];\n}\n\nfunction startRequest(config, triggerKind, input = {}) {\n  const mode = triggerKind === 'schedule' ? 'apply' : (input.mode ?? config.manual_mode ?? 'preview');\n  if (!['preview', 'apply', 'recover'].includes(mode)) throw new Error('Invalid execution mode');\n  if (triggerKind === 'schedule' && !config.schedule_enabled) throw new Error('Schedule is disabled until live acceptance');\n  if (mode !== 'preview' && !config.apply_enabled) throw new Error('Apply is disabled until database and credentials acceptance');\n  if (!config.readiness_verified) throw new Error('Preflight is not complete: verify node versions, storage, credentials and target');\n  if (mode !== 'preview' && !config.memory_table_id) throw new Error('Data Table is required for apply/recovery');\n  const recoveryKey = input.recovery_batch_key ?? config.recovery_batch_key;\n  if (mode === 'recover' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recoveryKey ?? '')) {\n    throw new Error('Recovery requires an existing batch UUID; it never creates a new request');\n  }\n  return {\n    batch_key: mode === 'recover' ? recoveryKey : newRequestId(), mode,\n    trigger_kind: triggerKind, started_at: new Date().toISOString(), mapping: config.mapping,\n    config, issues: [],\n  };\n}\n\nfunction checkMemoryRows(inputRows) {\n  const rows = inputRows.filter((row) => row && row.id !== undefined && row.entry_key);\n  const byKey = new Map();\n  const issues = [];\n  for (const row of rows) {\n    if (byKey.has(row.entry_key)) issues.push(safeIssue('duplicate_memory_key', row.entry_key));\n    byKey.set(row.entry_key, row);\n    try { JSON.parse(row.context_json || '{}'); }\n    catch { issues.push(safeIssue('invalid_memory_context', row.entry_key)); }\n  }\n  return { rows, issues, can_apply: issues.length === 0 };\n}\n\nfunction readContext(reply) {\n  const result = reply?.result ?? reply?.context ?? reply;\n  if (!result || typeof result !== 'object' || result.error) throw new Error('Database context is unavailable');\n  return result;\n}\n\nfunction prepareCaptureInput(batch) {\n  if (batch.mode === 'preview') return batch;\n  if (!Array.isArray(batch.envelopes) || batch.envelopes.length !== 2) {\n    throw new Error('Capture requires two source envelopes');\n  }\n  // Serialize in the Code runner, where the full snapshot already lives. Walking\n  // thousands of cell objects through the expression VM exhausts its bridge.\n  const { envelopes, ...control } = batch;\n  return { ...control, capture_parameters: [batch.batch_key, JSON.stringify(envelopes)] };\n}\n\nfunction memoryInsert(entryKey, kind, code, state, context) {\n  return {\n    entry_key: entryKey, entry_kind: kind, customer_code: code ?? '', state,\n    helper_execution_id: '', context_json: JSON.stringify(context), reissue_requested: false,\n  };\n}\n\nfunction sameObservedNames(candidate, latestPairs) {\n  const pair = (latestPairs ?? []).find((row) => row.customer_code === candidate.customer_code);\n  const normalized = (name) => String(name ?? '').normalize('NFC').trim().replace(/\\s+/gu, ' ').toLocaleLowerCase('vi');\n  return Boolean(pair) && normalized(pair.pc_name) === normalized(candidate.pc_name) &&\n    normalized(pair.vh1_name) === normalized(candidate.vh1_name);\n}\n\nfunction sameObservedCohortIdentity(candidate, latestGroups) {\n  const group = (latestGroups ?? []).find(row => row.customer_code === candidate.customer_code);\n  const key = entries => JSON.stringify((entries ?? []).map(entry => [entry.sheet_id, entry.cohort_code, entry.name_key]));\n  return Boolean(group) && key(group.identity_group) === key(candidate.identity_group);\n}\n\nfunction planCohortIdentityRows(context, memoryRows, config, batchKey) {\n  const memory = checkMemoryRows(memoryRows);\n  if (memory.issues.length) return { issues: memory.issues, inserts: [], dispatch: [] };\n  const byKey = new Map(memory.rows.map(row => [row.entry_key, row]));\n  const inserts = [], dispatch = [];\n  for (const candidate of context.cohort_identity_candidates ?? []) {\n    if (!sameObservedCohortIdentity(candidate, context.latest_cohort_groups)) continue;\n    const canonicalKey = `cohort-identity-customer:${candidate.customer_code}`;\n    if (!byKey.has(canonicalKey)) {\n      const row = memoryInsert(canonicalKey, 'cohort_identity_review', candidate.customer_code, 'review_required', { batch_key: batchKey });\n      inserts.push(row); byKey.set(canonicalKey, row);\n    }\n    const entryKey = `cohort-identity:${candidate.customer_code}:${candidate.proposal_key}`;\n    let current = byKey.get(entryKey); const seen = new Set();\n    while (current?.id !== undefined) {\n      const id = String(current.id); if (seen.has(id)) throw new Error('Identity reissue cycle'); seen.add(id);\n      const children = memory.rows.filter(row => row.entry_kind === 'cohort_identity_proposal' &&\n        String(JSON.parse(row.context_json || '{}').supersedes_row_id ?? '') === id);\n      if (children.length > 1) throw new Error('Multiple identity reissues');\n      if (!children.length) break; current = children[0];\n    }\n    let newKey = entryKey, parent = null;\n    if (current?.reissue_requested && ['stale','delivery_unknown','rejected'].includes(current.state)) {\n      parent = JSON.parse(current.context_json || '{}'); newKey += `:reissue:${parent.attempt_id}`;\n      if (byKey.has(newKey)) continue;\n    } else if (current) {\n      if (current.state === 'created' && !current.helper_execution_id) dispatch.push(current);\n      continue;\n    }\n    const row = memoryInsert(newKey, 'cohort_identity_proposal', candidate.customer_code, 'created', {\n      ...candidate, attempt_id: newRequestId(), batch_key: batchKey, created_at: new Date().toISOString(),\n      ...(parent ? { supersedes_row_id: current.id } : {}),\n    });\n    inserts.push(row); byKey.set(newKey, row);\n  }\n  return { issues: [], inserts, dispatch, emails_allowed: config.emails_enabled === true };\n}\n\nfunction planReviewRows(candidates, memoryRows, config, batchKey, latestPairs = null, customerHeads = []) {\n  const memory = checkMemoryRows(memoryRows);\n  if (memory.issues.length) return { issues: memory.issues, inserts: [], dispatch: [] };\n  const byKey = new Map(memory.rows.map((row) => [row.entry_key, row]));\n  const inserts = [];\n  const dispatch = [];\n  for (const candidate of candidates ?? []) {\n    if (!candidate.customer_code || !candidate.proposal_key || !candidate.observed_run_id) {\n      throw new Error('Receipt has an incomplete name candidate');\n    }\n    if (latestPairs !== null && !sameObservedNames(candidate, latestPairs)) continue;\n    const customerKey = `customer:${candidate.customer_code}`;\n    if (!byKey.has(customerKey)) {\n      const row = memoryInsert(customerKey, 'customer_review', candidate.customer_code, 'review_required', { batch_key: batchKey });\n      inserts.push(row);\n      byKey.set(customerKey, row);\n    }\n    const pairKey = `proposal:${candidate.customer_code}:${candidate.proposal_key}`;\n    let current = byKey.get(pairKey);\n    // Reissue belongs to the latest attempt, not permanently to the first row.\n    // Follow the persisted supersession chain so a second failed/stale attempt can\n    // be reissued without resetting or resending any historical attempt.\n    const seen = new Set();\n    while (current?.id !== undefined) {\n      const currentId = String(current.id);\n      if (seen.has(currentId)) throw new Error('Name proposal supersession cycle');\n      seen.add(currentId);\n      const children = memory.rows.filter((row) => row.entry_kind === 'proposal' &&\n        row.customer_code === candidate.customer_code &&\n        String(JSON.parse(row.context_json || '{}').supersedes_row_id ?? '') === currentId);\n      if (children.length > 1) throw new Error('Name proposal has multiple replacement attempts');\n      if (!children.length) break;\n      current = children[0];\n    }\n    // Terminal/pending proposals are retained. Reissue is an explicit manual action.\n    if (!current) {\n      const attemptId = newRequestId();\n      const row = memoryInsert(pairKey, 'proposal', candidate.customer_code, 'created', {\n        ...candidate, attempt_id: attemptId, batch_key: batchKey,\n        created_at: new Date().toISOString(),\n      });\n      inserts.push(row);\n      byKey.set(pairKey, row);\n    } else if (current.reissue_requested === true && ['stale', 'delivery_unknown'].includes(current.state)) {\n      const parent = JSON.parse(current.context_json || '{}');\n      const reissueKey = `${pairKey}:reissue:${parent.attempt_id}`;\n      if (!parent.attempt_id) throw new Error('Manual reissue needs its previous attempt ID');\n      if (!byKey.has(reissueKey)) {\n        const head = customerHeads.find((row) => row.customer_code === candidate.customer_code);\n        const row = memoryInsert(reissueKey, 'proposal', candidate.customer_code, 'created', {\n          ...candidate, expected_db_name: head ? head.full_name : candidate.expected_db_name,\n          attempt_id: newRequestId(), batch_key: batchKey, supersedes_row_id: current.id,\n          created_at: new Date().toISOString(),\n        });\n        inserts.push(row); byKey.set(reissueKey, row);\n      }\n    } else if (current.state === 'created' && !current.helper_execution_id) {\n      dispatch.push(current);\n    }\n  }\n  return { issues: [], inserts, dispatch, emails_allowed: config.emails_enabled === true };\n}\n\nfunction pendingReviewTasks(memoryRows, latestPairs = null, identityContext = null) {\n  const memory = checkMemoryRows(memoryRows);\n  if (memory.issues.length) return { issues: memory.issues, tasks: [] };\n  const proposalRows = memory.rows.filter((row) => ['proposal','cohort_identity_proposal'].includes(row.entry_kind));\n  const superseded = new Set(proposalRows.map((row) => JSON.parse(row.context_json || '{}').supersedes_row_id).filter(Boolean).map(String));\n  const tasks = proposalRows.map(row => {\n    const proposal = JSON.parse(row.context_json || '{}');\n    const identity = row.entry_kind === 'cohort_identity_proposal';\n    const outdated = identity && identityContext !== null ? (!sameObservedCohortIdentity(proposal, identityContext.latest_cohort_groups) ||\n      !identityContext.cohort_identity_valid_observations?.some(observation => observation.customer_code === row.customer_code && observation.observed_run_id === proposal.observed_run_id))\n      : !identity && latestPairs !== null && !sameObservedNames(proposal, latestPairs);\n    return { ...row, obsolete: superseded.has(String(row.id)) || outdated };\n  }).filter(row => ['created','dispatching','waiting','approved_pending_apply','identity_approved_pending_validation','identity_rejected_pending_validation'].includes(row.state) ||\n    row.entry_kind === 'cohort_identity_proposal' && row.state === 'approved' && row.obsolete);\n  return { issues: [], tasks };\n}\n\nfunction helperDispatchDecision(row, executionResponse, executionError = false) {\n  if (['identity_approved_pending_validation','identity_rejected_pending_validation'].includes(row.state)) return { action: 'apply', row };\n  if (row.state === 'approved_pending_apply') return { action: 'apply', row };\n  if (row.state === 'created' && !row.helper_execution_id) return { action: 'dispatch', row };\n  if (!row.helper_execution_id || executionError) return { action: 'hold', reason: 'delivery_state_unknown', row };\n  const status = unwrapResponse(executionResponse)?.status;\n  if (['new', 'running', 'waiting'].includes(status)) return { action: 'hold', reason: 'helper_active', row };\n  // A failed/cancelled execution may have sent its email before crashing. Never resend blindly.\n  return { action: 'hold', reason: 'manual_delivery_reconciliation_required', row };\n}\n\nfunction helperClaim(row, executionId, config) {\n  if (!config.emails_enabled) return { can_claim: false, reason: 'emails_disabled' };\n  if (!['proposal','cohort_identity_proposal'].includes(row.entry_kind) || row.state !== 'created' || row.helper_execution_id) {\n    return { can_claim: false, reason: 'not_claimable' };\n  }\n  const proposal = JSON.parse(row.context_json || '{}');\n  if (!proposal.attempt_id || !proposal.proposal_key || !proposal.customer_code || !proposal.observed_run_id) {\n    return { can_claim: false, reason: 'incomplete_proposal' };\n  }\n  return { can_claim: true, row_id: row.id, expected_state: 'created', proposal,\n    update: { state: 'dispatching', helper_execution_id: String(executionId) } };\n}\n\nfunction verifyClaimRows(rows, rowId, executionId) {\n  const found = rows.filter((row) => row?.id !== undefined);\n  return found.length === 1 && String(found[0].id) === String(rowId) &&\n    found[0].state === 'dispatching' && String(found[0].helper_execution_id) === String(executionId);\n}\n\nfunction approvalDecision(body) {\n  const approved = body?.data?.approved ?? body?.approved;\n  if (approved === true) return 'approve';\n  if (approved === false) return 'reject';\n  return 'unknown';\n}\n\nfunction persistedDecisionReport(value, batchKey, executionId) {\n  const report = { ...value, batch_key: batchKey, execution_id: String(executionId) };\n  if (value?.stored !== true) {\n    // A conditional update with no matching row is not a persisted rejection or\n    // approval. It can mean the proposal changed, but does not prove that cause.\n    return {\n      ...report, status: 'name_decision_not_recorded',\n      issues: [safeIssue('approval_decision_not_recorded',\n        'Yêu cầu có thể không còn hiệu lực hoặc đã thay đổi; quyết định chưa được ghi nhận, tên chưa được đổi. Cần đối soát đề nghị và execution trước khi phát hành lại.')],\n    };\n  }\n  if (value.decision === 'reject') return { ...report, status: 'rejected', issues: [] };\n  if (value.decision === 'approve') return { ...report, status: 'approved_pending_apply', issues: [] };\n  return {\n    ...report, status: 'helper_requires_reconciliation',\n    issues: [safeIssue(value.decision_issue?.code ?? 'approval_response_unknown',\n      value.decision_issue?.message ?? 'Không nhận được quyết định duyệt tên hợp lệ; tên chưa được đổi.')],\n  };\n}\n\nfunction nameDecisionState(result) {\n  if (['applied', 'already_applied'].includes(result?.status)) return 'applied';\n  if (result?.status === 'rejected') return 'rejected';\n  if (result?.status === 'stale') return 'stale';\n  return 'approved_pending_apply';\n}\n\nfunction nameApplyVerified(result, context, proposal) {\n  if (!['applied', 'already_applied'].includes(result?.status)) return false;\n  const customer = (context?.customers ?? []).find((row) => row.customer_code === proposal.customer_code);\n  return customer?.full_name === proposal.candidate_name;\n}\n\nfunction notificationRecord(batchKey, issues, status) {\n  return memoryInsert(`notification:${batchKey}`, 'notification', '', 'prepared', {\n    batch_key: batchKey, issues: (issues ?? []).map((i) => ({\n      ...safeIssue(i.code ?? 'sync_error', i.message ?? i, i.severity),\n      ...Object.fromEntries(['source', 'tab', 'row', 'customer_code', 'slot', 'field', 'row_skipped']\n        .filter(key => i[key] !== undefined && i[key] !== null)\n        .map(key => [key, i[key]])),\n    })),\n    status, created_at: new Date().toISOString(),\n  });\n}\n\nfunction notificationDecision(rows, batchKey, config, issues) {\n  const needsNotice = (issues ?? []).some((i) => i.severity !== 'warning'\n    || (i.code === 'MISSING_CUSTOMER_CODE' && i.row_skipped === true)\n    || ['PC_COHORT_ROW_MISSING','PC_CUSTOMER_ROW_MISSING'].includes(i.code));\n  if (!config.emails_enabled || !needsNotice) return 'skip';\n  const matches = rows.filter((row) => row?.entry_key === `notification:${batchKey}`);\n  if (matches.length > 1) return 'hold';\n  if (!matches.length) return 'create';\n  // prepared/sending has uncertain delivery after a crash: explicit reconciliation, never resend.\n  return 'skip';\n}\n\nfunction errorMail(context) {\n  const issues = context.issues ?? [];\n  const runs = context.runs ?? context.receipt?.runs ?? [];\n  const sources = context.mapping?.sources ?? context.config?.mapping?.sources ?? [];\n  const referencedSources = sources.filter(source => issues.some(issue =>\n    (typeof issue.source === 'object' ? issue.source?.source_id : issue.source) === source.source_id));\n  const location = issue => ['source', 'tab', 'row', 'customer_code', 'slot', 'field']\n    .filter(key => issue[key] !== undefined && issue[key] !== null)\n    .map(key => `${key}=${typeof issue[key] === 'object' ? (issue[key].source_id ?? issue[key].spreadsheet_id ?? '') : issue[key]}`)\n    .join('; ');\n  return {\n    subject: `[Lua Hoa sync] ${context.status ?? 'failed'} — ${context.batch_key}`,\n    message: [\n      `Batch: ${context.batch_key}`, `Trạng thái: ${context.status ?? 'chưa xác nhận'}`,\n      `Execution: ${context.execution_id ?? ''}`,\n      ...runs.map(run => `Run: ${run.sync_run_id}; source=${run.source_id}; status=${run.status}`),\n      ...referencedSources.map(source => `File ${source.program_code}: https://docs.google.com/spreadsheets/d/${source.spreadsheet_id}/edit`),\n      ...issues.map((issue) => `${issue.code ?? 'error'}${location(issue) ? ` [${location(issue)}]` : ''}: ${safeIssue(issue.code, issue.message ?? issue).message}`),\n      '', 'Nếu receipt đã commit, lỗi thông báo không hoàn tác dữ liệu. Kiểm tra execution và receipt trước khi chạy phục hồi.',\n    ].join('\\n'),\n  };\n}\n\nfunction reviewMail(proposal) {\n  if (proposal.identity_group) return {\n    subject: `[Lua Hoa] Xác nhận cùng khách ${proposal.customer_code}`,\n    approve_label: 'Đúng, cùng khách', disapprove_label: 'Có thể nhầm mã',\n    message: [`Mã khách: ${proposal.customer_code}`,\n      ...(proposal.source_rows ?? []).map(row => `${row.cohort_code}, dòng ${row.source_row}: ${row.full_name ?? '(thiếu tên)'}\\nhttps://docs.google.com/spreadsheets/d/${proposal.spreadsheet_id}/edit#gid=${row.source_sheet_id}&range=B${row.source_row}`),\n      '', 'Đúng, cùng khách: cho phép lượt đồng bộ mới tiếp theo gom dữ liệu, ưu tiên khóa có số lớn hơn.',\n      'Có thể nhầm mã: tiếp tục giữ nguyên DB và bỏ riêng mã này đến khi nguồn được sửa hoặc đề nghị được reissue sau đối soát.',\n      'Callback không trực tiếp thay hồ sơ hoặc chạy lại batch cũ.',\n      `Proposal: ${proposal.proposal_key}; attempt: ${proposal.attempt_id}`].join('\\n'),\n  };\n  return {\n    subject: `[Lua Hoa] Duyệt tên khách ${proposal.customer_code}`,\n    message: [\n      `Mã khách: ${proposal.customer_code}`,\n      `Tên đang lưu: ${proposal.expected_db_name ?? '(trống)'}`,\n      `Tên Phổ cập: ${proposal.pc_name ?? '(không có)'}`,\n      `Tên VH1: ${proposal.vh1_name ?? '(không có)'}`,\n      `Tên đề nghị: ${proposal.candidate_name}`,\n      `Proposal: ${proposal.proposal_key}; attempt: ${proposal.attempt_id}`,\n      '', 'Dùng tên VH1 chỉ thay fullname trong database; không sửa Google Sheets.',\n      'Giữ tên hiện tại vẫn cho phép đồng bộ quá trình học. Nếu tên khác nhiều, hãy đối chiếu mã khách trước khi duyệt.',\n    ].join('\\n'),\n  };\n}\n\n\nconst e=$('Unexpected automatic execution error').first().json;const config={\"readiness_verified\":false,\"apply_enabled\":false,\"schedule_enabled\":false,\"emails_enabled\":false,\"manual_mode\":\"preview\",\"recovery_batch_key\":\"\",\"memory_table_id\":\"__MEMORY_TABLE_ID__\",\"n8n_base_url\":\"http://localhost:5678\",\"name_review_workflow_id\":\"__NAMEREVIEW_WORKFLOW_ID__\",\"error_workflow_id\":\"__ERROR_WORKFLOW_ID__\",\"notification_workflow_id\":\"__NOTIFICATION_WORKFLOW_ID__\",\"google_credential\":{\"id\":\"__GOOGLEOAUTH2API_CREDENTIAL_ID__\",\"name\":\"Demo googleOAuth2Api\"},\"google_credential_type\":\"googleOAuth2Api\",\"postgres_credential\":{\"id\":\"__CREDENTIAL_ID__\",\"name\":\"Demo credential\"},\"gmail_credential\":{\"id\":\"__GMAILOAUTH2_CREDENTIAL_ID__\",\"name\":\"Demo gmailOAuth2\"},\"n8n_api_credential\":{\"id\":\"__HTTPHEADERAUTH_CREDENTIAL_ID__\",\"name\":\"Demo httpHeaderAuth\"},\"notification_email\":\"reviewer@example.test\",\"mapping\":{\"version\":\"pc-vh1-v2\",\"employee_aliases\":{\"mentor demo\":\"e1100000-0000-4000-8000-000000000001\"},\"sources\":[{\"source_id\":\"a1100000-0000-4000-8000-000000000001\",\"spreadsheet_id\":\"DEMO_PHOCAP_SPREADSHEET_ID\",\"program_code\":\"PHO_CAP\",\"layout_version\":\"pho-cap-customer-code-v1\"},{\"source_id\":\"a1100000-0000-4000-8000-000000000002\",\"spreadsheet_id\":\"DEMO_VH1_SPREADSHEET_ID\",\"program_code\":\"VH1\",\"layout_version\":\"master-1000-customer-code-v1\"}],\"internal_note_cells\":[]},\"name_apply_enabled\":false};\nconst execution=unwrapResponse($input.first().json);\nconst data=execution.data?.resultData?.runData??execution.data?.data?.resultData?.runData??{};\nconst request=data['1. Request']?.[0]?.data?.main?.[0]?.[0]?.json;\nconst helper=data['Review input guard']?.[0]?.data?.main?.[0]?.[0]?.json;\nconst batchKey=request?.batch_key??helper?.proposal?.batch_key;\nconst executionId=String(e.execution?.id??'unknown');\nreturn [{json:{batch_key:batchKey??null,status:'unknown',execution_id:executionId,\nissues:[safeIssue('unexpected_workflow_error',e.execution?.error?.message??e.trigger?.error?.message??'Inspect failed execution')],can_notify:Boolean(batchKey),config}}];"
+      }
+    },
+    {
+      "id": "8bd470e8d1a1bc4bb494e6fba1de3cd5",
+      "name": "Failed execution batch is known",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        570,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Failed execution batch is known-condition",
+              "leftValue": "={{ $json.can_notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "42bbcb97fd28534b87e1e4c218bb72d6",
+      "name": "Unknown batch requires manual inspection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{...$input.first().json,notice:\"Unable to deduplicate to a batch: no guessed business failure or blind email retry.\"}}];"
+      }
+    },
+    {
+      "id": "45dc4f3172797ce2566e2ab9ffb1de35",
+      "name": "Unexpected Notify through shared workflow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "position": [
+        950,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "__NOTIFICATION_WORKFLOW_ID__",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "9420e488892a2bed287595ae7e7f8d75",
+      "name": "Unexpected Notification failure recorded",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1170,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{status:\"notification_unavailable\",message:\"Business receipt is unchanged; inspect this execution. No recursive email retry.\"}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Unexpected automatic execution error": {
+      "main": [
+        [
+          {
+            "node": "Read failed execution batch identity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read failed execution batch identity": {
+      "main": [
+        [
+          {
+            "node": "Unexpected error context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unexpected error context": {
+      "main": [
+        [
+          {
+            "node": "Failed execution batch is known",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed execution batch is known": {
+      "main": [
+        [
+          {
+            "node": "Unexpected Notify through shared workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown batch requires manual inspection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unexpected Notify through shared workflow": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Unexpected Notification failure recorded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 480,
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
