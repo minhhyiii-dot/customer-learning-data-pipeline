@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {connect,verify,saveArtifact,PROJECT,BRANCHES,checksum} from '../../src/database.mjs';
 import {normalizeAndValidate} from '../../src/sync/adapter.mjs';
-import {contactObservations,contactPhoneKey,contactEmailKey} from '../contact-identity.mjs';
+import {contactObservations,contactPhoneKey,contactEmailKey} from '../../src/sync/contact-identity.mjs';
 import {fixtures,addPc,addVh1,put,errorCell} from '../../demo/fixtures/sheets.mjs';
+import {registerSources} from './support.mjs';
 
 test('Contact v3 SQL: authoritative quarantine, pair decisions, immutable recovery and clean fixtures',async t=>{
  const db=await connect('dev'),before=await verify(db);let passed=0,failed=0;
@@ -32,6 +33,7 @@ test('Contact v3 SQL: authoritative quarantine, pair decisions, immutable recove
  });
  try{
   await db.query('BEGIN');await db.query('GRANT luahoa_n8n_sync TO portfolio WITH SET TRUE');
+  await registerSources(db,fixtures().config.mapping.sources);
   await check('SQL and JS normalize contact keys identically without rewriting stored text',async()=>{
    for(const value of ['+84 (912) 345-678','0084912345678','0912345678','\u00a0+84\u2003912\uFEFF345678\r','Zalo 0912345678','',null])assert.equal((await db.query('SELECT public.lean_sync_contact_phone($1) AS v',[value])).rows[0].v,contactPhoneKey(value));
    for(const value of [' A.B+tag@Example.COM ','\r\nA.B+tag@Example.COM\r','\u00a0A.B+tag@Example.COM\uFEFF','a\u2003b@example.com','không có','',null])assert.equal((await db.query('SELECT public.lean_sync_contact_email($1) AS v',[value])).rows[0].v,contactEmailKey(value));

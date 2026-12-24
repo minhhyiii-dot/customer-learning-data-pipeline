@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { connect, verify, saveArtifact, PROJECT, BRANCHES, checksum } from '../../src/database.mjs';
 import { normalizeAndValidate } from '../../src/sync/adapter.mjs';
 import { fixtures, addPc, addVh1, put, EMPLOYEE_ID } from '../../demo/fixtures/sheets.mjs';
+import {registerSources} from './support.mjs';
 
 test('Cohort v2 SQL: precedence, isolated identity decisions, stale callbacks, missing rows and v1 recovery', async t => {
   let passed=0,failed=0;
@@ -29,6 +30,7 @@ test('Cohort v2 SQL: precedence, isolated identity decisions, stale callbacks, m
   };
   try {
     await db.query('BEGIN'); await db.query('GRANT luahoa_n8n_sync TO portfolio WITH SET TRUE');
+    await registerSources(db,f.config.mapping.sources);
     await db.query('INSERT INTO public.employees(employee_id,full_name) VALUES($1,$2)', [EMPLOYEE_ID,'Fixture mentor']);
     const code = `COHORT${randomUUID().replaceAll('-','').toUpperCase()}`;
     addPc(f.pc, {code, name:'Nguyễn Văn Nam', owner:'Mentor Minh'}); put(f.pc,'K21',6,7,'Ghi chú khóa cũ');
