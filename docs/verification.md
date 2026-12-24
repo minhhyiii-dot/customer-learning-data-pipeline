@@ -14,9 +14,13 @@ These checks validate the portfolio reconstruction. Earlier production deploymen
 
 ## Native PostgreSQL verification
 
-CI starts a clean PostgreSQL 18 service, applies all nine migrations, runs the SQL integration suite, executes the persistent database walkthrough and verifies the schema again. It checks relational constraints, batch retries/no-ops, identity decisions, restricted-role writes, stale state and rollback cleanup.
+**90/90 native PostgreSQL integration tests passed**, with no skipped cases, on source commit `a17da89b626ec227453379811ba52375aa57ec7a`. Both jobs passed in [the recorded Actions run](https://github.com/minhhyiii-dot/customer-learning-data-pipeline/actions/runs/51620198586).
 
-Use the linked Actions run to confirm native integration status for the commit being reviewed. The local integration command requires the disposable Compose database and is separate from the fake-runtime test count above.
+CI started a clean PostgreSQL 18 service, applied all nine migrations, ran the SQL integration suite, executed the persistent database walkthrough and verified the schema again. It checked relational constraints, batch retries/no-ops, identity decisions, restricted-role writes, stale state and rollback cleanup. Deliberately rejected SQL cases can emit expected PostgreSQL ERROR messages while their assertions pass.
+
+The walkthrough produced **2 customers, 3 enrollments, 8 weekly rows and 3 assessments**. Initial apply returned succeeded; same-request retry returned the same receipt; a fresh identical snapshot returned no_change with zero business changes. The final schema verification remained on migration 009.
+
+Use the linked Actions run or current badge to confirm integration status for the commit being reviewed. These 90 native tests are separate from the 169 unit/fake-runtime tests. Native execution was verified on the CI runner; the local integration command uses the disposable Compose database.
 
 ## Boundaries
 

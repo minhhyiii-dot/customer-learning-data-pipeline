@@ -1,0 +1,21 @@
+{
+  "data": "synthetic",
+  "offline": {
+    "customerCodes": ["DEMO001", "DEMO002"],
+    "sourceEnvelopes": 2,
+    "weeklyRows": 8,
+    "assessmentRows": 3,
+    "blockingIssues": 0,
+    "formulaFailureBlocked": true
+  },
+  "postgresql": {
+    "customers": 2,
+    "enrollments": 3,
+    "weekly_rows": 8,
+    "assessment_rows": 3,
+    "firstStatusOnFreshDatabase": "succeeded",
+    "sameRequestRetry": "same receipt",
+    "freshIdenticalSnapshot": "no_change",
+    "businessChangesOnRepeat": 0
+  }
+}
