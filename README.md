@@ -6,10 +6,6 @@ A production-derived **batch ETL pipeline** that consolidates customer records a
 
 This public release reconstructs the historical **PHO_CAP + VH1** pipeline through database migration **009**. It contains synthetic examples, inactive workflow exports and no production credentials or customer records. Later dashboard/auth additions and the retirement of the VH1 source are outside this release.
 
-**[Try the interactive demo](https://minhhyiii-dot.github.io/customer-learning-data-pipeline/)** · **[Demo user guide](docs/demo-guide.md)**
-
-Choose valid input, a formula error, a duplicate code or an incomplete learning roster. The browser runs the real adapter on synthetic data and explains its decisions. It requires no login or installation. Native PostgreSQL writes and retry behavior have a separate reproducible demo below and in CI.
-
 ## Start in five minutes
 
 Requirements: Node.js 22+ and npm. Docker is only needed for the PostgreSQL demo.
@@ -21,8 +17,6 @@ npm run demo
 ```
 
 The offline demo normalizes two synthetic sources, produces two customer identities, eight weekly rows and three assessments, and demonstrates a formula error blocking a batch. Tests exercise the adapter, workflow logic, identity decisions and Apps Script recovery against fake IO.
-
-To serve the interactive demo locally, run `npm run demo:web` and open `http://127.0.0.1:4173/`. See the [guide](docs/demo-guide.md) for expected results and controls.
 
 For a real PostgreSQL 18 integration:
 
@@ -75,7 +69,7 @@ See [technical decisions](docs/engineering-decisions.md) for rationale and trade
 | `database/migrations/` | Nine ordered SQL migrations, including relational model and sync routines |
 | `n8n/workflows/` | Five sanitized historical exports: main, preview, review, notification and unexpected-error handler |
 | `apps-script/` | Historical source, dialog, manifest, configurable build and a fresh-workbook demo initializer |
-| `demo/` | Browser demo, synthetic GridData fixtures, offline/database walkthrough and Sheets template exporter |
+| `demo/` | Synthetic GridData fixtures, offline/database walkthrough and Sheets template exporter |
 | `tests/` | Unit, fake-runtime Apps Script/workflow and native PostgreSQL integration tests |
 | `docs/` | Architecture, ERD, contracts, decisions, operations, release provenance and verification |
 
@@ -101,4 +95,4 @@ Generated files are ignored by Git. Captured exports remain the historical refer
 - Business success is determined from the SQL receipt, not only the n8n execution color. A handled validation failure can finish an engine execution normally.
 - Synthetic examples and demo-only bootstrap changes are distinguished from historical implementation in the [release manifest](docs/release-manifest.json).
 
-For an interview walkthrough, start with the [demo guide](docs/demo-guide.md), [demo/walkthrough.md](demo/walkthrough.md), the [data model](docs/data-model.md), and the [verification record](docs/verification.md).
+For an interview walkthrough, start with [demo/walkthrough.md](demo/walkthrough.md), the [data model](docs/data-model.md), and the [verification record](docs/verification.md).

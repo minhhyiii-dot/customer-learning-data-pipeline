@@ -17,17 +17,6 @@ jobs:
       - run: npm run build:workflows
       - run: npm run build:apps-script
       - run: npm run check:public
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:browser
   postgres:
     runs-on: ubuntu-latest
     services:
