@@ -22,6 +22,22 @@ The walkthrough produced **2 customers, 3 enrollments, 8 weekly rows and 3 asses
 
 Use the linked Actions run or current badge to confirm integration status for the commit being reviewed. These 90 native tests are separate from the 169 unit/fake-runtime tests. Native execution was verified on the CI runner; the local integration command uses the disposable Compose database.
 
+## Interactive demo checks
+
+The v1.1 portfolio adds four scenario tests, bringing `npm test` to **173 passing unit/fake-runtime tests**. They assert shared cross-program identity, blocking formula/duplicate errors, isolation of an incomplete VH1 slot and stable repeated normalization. Historical migration/workflow hashes remain unchanged.
+
+`npm run test:browser` executes all four scenarios, replay, reset and JSON inspection at **1440 px** and **390 px** widths in an isolated headless browser. It rejects page/console errors, external service requests and horizontal page overflow. Local checks passed using installed Chrome with a temporary test profile; CI installs its own Playwright Chromium. The static artifact contains only the explicit allowlist in `scripts/build-demo.mjs`.
+
+To reproduce the browser check with a Playwright-managed browser:
+
+```sh
+npm ci
+npx playwright install --with-deps --only-shell chromium
+npm run test:browser
+```
+
+The browser demo is published separately by [the Pages workflow](https://github.com/minhhyiii-dot/customer-learning-data-pipeline/actions/workflows/pages.yml), after unit tests, the public-content check and browser tests pass. Full validation also runs the native PostgreSQL suite in the main CI workflow. Browser replay makes no persistence claim; native retry/no-op assertions remain in the database layer.
+
 ## Boundaries
 
 Tests do not perform new Google OAuth grants, Gmail sends or hosted n8n execution. The optional cloud path requires user-owned demo resources. Scanning known/common secret patterns does not prove that every possible sensitive string format is recognized; the release also receives an explicit comparison against source deployment identifiers before publication.

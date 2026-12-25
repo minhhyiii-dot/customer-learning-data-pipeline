@@ -49,3 +49,9 @@ The repository contains no copied customer roster or execution history. Workflow
 ## 12. Separate legacy logic from demo convenience — portfolio
 
 The configurable Apps Script build, blank-workbook initializer, fixture exporter, local connection runner, CI and documentation support reproduction. They are not presented as historical production features. Customer/progress demo rows are written through the adapter and capture/apply routines rather than bypassing them with a prefilled database dump.
+
+## 13. Static interactive adapter demo — portfolio
+
+A reviewer can try four synthetic cases without accounts or local setup. The page imports the real browser-compatible adapter, so the visible outcome comes from executing the same validation code as the CLI fixtures. Only an allowlist of static assets, adapter modules and synthetic fixture modules is published. No credentials, server API, analytics or external runtime dependencies are required.
+
+Browser replay checks deterministic output, not persistence or SQL idempotence. Actual capture/apply/retry behavior remains in the native PostgreSQL demo and CI. This reduces deployment and access friction while keeping the demonstrated boundary clear. It does not claim a fresh hosted deployment of Google Sheets or n8n. Headless browser checks cover all four cases, desktop/mobile layout and absence of external service requests.

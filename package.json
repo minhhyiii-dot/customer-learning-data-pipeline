@@ -1,6 +1,6 @@
 {
   "name": "customer-learning-data-pipeline",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,6 +13,9 @@
     "db:verify": "node scripts/database.mjs verify",
     "demo": "node demo/run.mjs",
     "demo:database": "node demo/run.mjs --database",
+    "demo:web": "node scripts/serve-demo.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "test:browser": "node tests/browser/demo.mjs",
     "build:workflows": "node src/sync/build-workflows.mjs n8n/config.example.json",
     "build:apps-script": "node apps-script/build.mjs",
     "check:public": "node scripts/check-public.mjs",
@@ -21,5 +24,8 @@
   },
   "dependencies": {
     "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
   }
 }

@@ -1,5 +1,7 @@
 # Interview walkthrough
 
+For a no-install start, open the [interactive demo](https://minhhyiii-dot.github.io/customer-learning-data-pipeline/) and follow the [demo guide](../docs/demo-guide.md). It executes the real adapter with four synthetic scenarios; actual SQL writes are covered in step 3 below.
+
 ## 1. Explain the problem and grain
 
 Open the architecture and ERD. Show that two operational sources share a customer code, while each program gets a separate enrollment. The eight-week results belong to the VH1 enrollment. Explain the current-cohort limitation before presenting any cohort counts.
